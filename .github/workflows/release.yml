@@ -129,8 +129,9 @@ jobs:
           GH_TOKEN: ${{ vars.RELEASES_REPO && secrets.RELEASES_TOKEN || github.token }}
         run: |
           # Les applis et les mises à jour doivent pouvoir être téléchargées sans compte GitHub
-          PUB=$(curl -s -o /dev/null -w '%{http_code}' "https://api.github.com/repos/$RELEASES_REPO")
-          [ "$PUB" = 200 ] || { echo "::error::Le dépôt $RELEASES_REPO n'est pas public : Settings → General → Danger Zone → Change visibility → Public"; exit 1; }
+          VIS=$(gh api "repos/$RELEASES_REPO" --jq .visibility || echo "?")
+          echo "Visibilité de $RELEASES_REPO : $VIS"
+          [ "$VIS" = public ] || { echo "::error::Le dépôt $RELEASES_REPO n'est pas public ($VIS) : Settings → General → Danger Zone → Change visibility → Public"; exit 1; }
           tar -xf apps/apps.tar
           V=$(node -p "require('./update/manifest.json').version")
           NOTES=$(node -p "require('./update/manifest.json').notes")
