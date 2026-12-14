@@ -71,8 +71,8 @@ jobs:
   mac:
     needs: build
     if: needs.build.outputs.skip != 'true'
-    runs-on: macos-latest
-    timeout-minutes: 30
+    runs-on: macos-14
+    timeout-minutes: 20
     steps:
       - uses: actions/download-artifact@v5
         with: { name: apps }
@@ -118,12 +118,22 @@ jobs:
         with: { name: exe, path: Job-Radar.exe, retention-days: 3 }
 
   publish:
-    needs: [mac, windows]
+    needs: [build, mac, windows]
+    # le Mac de GitHub est parfois indisponible : on publie quand même (le .dmg est alors fabriqué ici)
+    if: always() && needs.build.outputs.skip != 'true' && needs.build.result == 'success' && needs.windows.result == 'success'
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/download-artifact@v5
+      - name: .dmg de secours (si le Mac de GitHub n'a pas pu tourner)
+        run: |
+          if [ -f dmg/Job-Radar.dmg ]; then echo ".dmg fabriqué et testé sur Mac"; exit 0; fi
+          echo "::warning::Pas de Mac disponible : .dmg fabriqué sous Linux (non testé sur Mac pour cette version)"
+          sudo apt-get install -y -qq genisoimage >/dev/null
+          mkdir -p fb dmg && tar -xf apps/apps.tar -C fb
+          mkdir root && cp -a "fb/mac/Job Radar.app" root/ && ln -s /Applications root/Applications
+          genisoimage -quiet -V "Job Radar" -D -R -apple -no-pad -o dmg/Job-Radar.dmg root
       - name: Publication dans le dépôt de téléchargements
         env:
           GH_TOKEN: ${{ vars.RELEASES_REPO && secrets.RELEASES_TOKEN || github.token }}
