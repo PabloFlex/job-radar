@@ -1,6 +1,6 @@
 {
   "name": "job-radar",
-  "version": "4.1.0",
+  "version": "4.1.1",
   "description": "Tracker de candidatures temps r\u00e9el (Gmail IMAP IDLE) fa\u00e7on TweetDeck, avec notifications desktop",
   "main": "src/server.js",
   "type": "commonjs",
