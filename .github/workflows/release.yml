@@ -15,6 +15,11 @@ on:
 permissions:
   contents: read
 
+# une seule publication à la fois
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 env:
   RELEASES_REPO: ${{ vars.RELEASES_REPO || github.repository }}
 
