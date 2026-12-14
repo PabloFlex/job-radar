@@ -114,7 +114,7 @@ function extractCompany(m, text) {
   ];
   for (const t of tries) {
     const c = cleanCompany(t());
-    if (c && !/^(paul|le flanchec)/i.test(c)) return c;
+    if (c) return c;
   }
   return null;
 }
