@@ -1,0 +1,31 @@
+{
+  "name": "job-radar",
+  "version": "4.1.0",
+  "description": "Tracker de candidatures temps r\u00e9el (Gmail IMAP IDLE) fa\u00e7on TweetDeck, avec notifications desktop",
+  "main": "src/server.js",
+  "type": "commonjs",
+  "scripts": {
+    "start": "node src/server.js",
+    "setup": "node scripts/setup.js",
+    "autostart:install": "node scripts/autostart.js install",
+    "autostart:remove": "node scripts/autostart.js remove",
+    "test": "node scripts/test-classify.js",
+    "agent:setup": "node scripts/agent-setup.js",
+    "build": "node scripts/build.js all",
+    "release": "node scripts/release.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.20.0",
+    "imapflow": "^1.0.164",
+    "mailparser": "^3.7.1",
+    "node-html-parser": "^6.1.13",
+    "node-notifier": "^10.0.1"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "postject": "^1.0.0-alpha.6"
+  }
+}

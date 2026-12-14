@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Job Radar</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📡</text></svg>" />
+  <link rel="stylesheet" href="/style.css?v=4.0.0" />
+</head>
+<body>
+  <header class="top">
+    <div class="brand"><span class="logo">📡</span> Job Radar</div>
+    <nav class="tabs-top" id="tabs">
+      <button data-tab="suivi" class="on">📊 Suivi</button>
+      <button data-tab="live">⚡ Live <span class="badge hidden" id="liveBadge"></span></button>
+    </nav>
+    <div id="status" class="status"><span class="dot"></span><span class="txt">…</span></div>
+    <div class="spacer"></div>
+    <input id="search" type="search" placeholder="Filtrer (entreprise, poste…)" />
+    <button id="btnNotif" class="btn" title="Autoriser les notifications du navigateur">🔔</button>
+    <button id="btnSound" class="btn" title="Son on/off">🔊</button>
+    <button id="btnCv" class="btn" title="Mon CV / Mutateur">📄 Mon CV</button>
+    <button id="btnAdd" class="btn primary">+ Candidature</button>
+    <button id="btnMore" class="btn" title="Plus">⋯</button>
+    <div id="menu" class="menu hidden">
+      <button data-act="settings">⚙️ Réglages</button>
+      <button data-act="test">Tester une notification</button>
+      <button data-act="readall">Tout marquer comme lu</button>
+      <button data-act="resync">Tout recalculer depuis Gmail</button>
+      <button data-act="quit">⏻ Quitter Job Radar</button>
+      <div id="appVersion" class="ver"></div>
+    </div>
+  </header>
+
+  <div id="banner" class="banner hidden"></div>
+
+  <main class="dash" id="dash">
+    <section class="kpis" id="kpis"></section>
+    <section class="charts">
+      <div class="panel"><h3>Candidatures envoyées par semaine</h3><div class="chart" id="chWeeks"></div></div>
+      <div class="panel"><h3>Où en sont tes candidatures</h3><div class="chart" id="chStatus"></div></div>
+    </section>
+    <section class="panel tablepanel">
+      <div class="tbar">
+        <h3>Suivi des candidatures</h3>
+        <div class="filters" id="tFilters"></div>
+      </div>
+      <div class="twrap"><table class="apps" id="appsTable"></table></div>
+    </section>
+  </main>
+
+  <main class="deck hidden" id="deck">
+    <section class="col" data-col="feed">
+      <h2>⚡ En direct <span class="count" id="c-feed"></span></h2>
+      <div class="list" id="l-feed"></div>
+    </section>
+    <section class="col wide" data-col="offers" id="offres">
+      <h2>🆕 Offres <span class="count" id="c-offers"></span></h2>
+      <div class="tabs" id="offerTabs">
+        <button data-f="new" class="on">Nouvelles</button>
+        <button data-f="match">Pour moi</button>
+        <button data-f="saved">⭐ Gardées</button>
+        <button data-f="applied">Postulé</button>
+      </div>
+      <div class="list" id="l-offers"></div>
+    </section>
+    <section class="col chat" data-col="radar" id="radar">
+      <h2>🤖 Radar <span class="sub2">ton recruteur</span> <span class="count"><button class="mini" id="radarReset" title="Nouvelle conversation">＋ nouvelle</button></span></h2>
+      <div class="list chatlog" id="chatlog"></div>
+      <div class="chips" id="chips">
+        <button>📈 Tendances du marché de mon métier</button>
+        <button>📋 Analyse mes candidatures</button>
+        <button>🎯 Quelles offres prioriser ?</button>
+        <button>💶 Quel salaire viser ?</button>
+        <button>🧐 Critique mon CV</button>
+      </div>
+      <form class="chatin" id="chatForm"><textarea id="chatInput" rows="2" placeholder="Pose ta question à Radar…  (Entrée pour envoyer)"></textarea><button class="btn primary" type="submit">➤</button></form>
+    </section>
+  </main>
+
+  <div id="mutator" class="mutator hidden"></div>
+
+  <aside id="drawer" class="drawer hidden"></aside>
+  <div id="modal" class="modal hidden"></div>
+  <div id="settings" class="mutator hidden"></div>
+  <div id="toasts" class="toasts"></div>
+
+  <script src="/app.js?v=4.0.0"></script>
+  <script src="/radar.js?v=4.0.0"></script>
+  <script src="/setup.js?v=4.0.0"></script>
+</body>
+</html>

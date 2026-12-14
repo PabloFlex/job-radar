@@ -1,0 +1,139 @@
+# Fabrique et publie Job Radar quand la version de package.json change sur main
+# (« npm run release -- "notes" ») ou à chaque étiquette vX.Y.Z. Une version déjà publiée est ignorée.
+#   1. Linux : tests, applis Mac + Windows, mise à jour signée
+#   2. Mac (vrai Mac) : signature ad hoc, test de lancement, .dmg
+#   3. Windows (vrai Windows) : test de lancement du .exe
+#   4. Publication dans les « Releases » de ce dépôt (public) : .dmg, .exe et mise à jour signée
+name: Release
+on:
+  push:
+    branches: [main]
+    paths: ['package.json', '.github/workflows/release.yml']
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  RELEASES_REPO: ${{ vars.RELEASES_REPO || github.repository }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      skip: ${{ steps.check.outputs.skip }}
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, cache: npm }
+      - name: Version déjà publiée ?
+        id: check
+        env:
+          GH_TOKEN: ${{ vars.RELEASES_REPO && secrets.RELEASES_TOKEN || github.token }}
+        run: |
+          V=$(node -p "require('./package.json').version")
+          if gh release view "v$V" --repo "$RELEASES_REPO" >/dev/null 2>&1; then echo "Version $V déjà publiée : rien à faire"; echo "skip=true" >> "$GITHUB_OUTPUT"; else echo "skip=false" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.check.outputs.skip != 'true'
+        run: npm ci
+      - if: steps.check.outputs.skip != 'true'
+        run: npm test
+      - name: Notes de version
+        if: steps.check.outputs.skip != 'true'
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            git fetch --force origin "refs/tags/${GITHUB_REF_NAME}:refs/tags/${GITHUB_REF_NAME}" || true
+            NOTES="$(git tag -l --format='%(contents)' "${GITHUB_REF_NAME}")"
+          else
+            NOTES="$(git log -1 --format=%b | sed '/^Co-Authored-By:/d;/^Claude-Session:/d')"
+          fi
+          NOTES="$(printf '%s' "$NOTES" | head -c 2000)"
+          { echo 'JR_NOTES<<EOF_NOTES'; echo "${NOTES:-Améliorations et corrections}"; echo 'EOF_NOTES'; } >> "$GITHUB_ENV"
+      - name: Applis + mise à jour signée
+        if: steps.check.outputs.skip != 'true'
+        env:
+          JR_UPDATE_PRIVATE_KEY: ${{ secrets.UPDATE_PRIVATE_KEY }}
+          JR_UPDATE_URL: https://github.com/${{ env.RELEASES_REPO }}/releases/latest/download/
+          JR_GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          JR_GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+        run: |
+          test -n "$JR_UPDATE_PRIVATE_KEY" || { echo "::error::Secret UPDATE_PRIVATE_KEY manquant (voir GITHUB.md)"; exit 1; }
+          node scripts/build.js all
+          node scripts/release.js --ci
+          V=$(node -p "require('./package.json').version")
+          [ "$GITHUB_REF_TYPE" != tag ] || test "v$V" = "$GITHUB_REF_NAME" || { echo "::error::package.json ($V) ≠ étiquette ($GITHUB_REF_NAME)"; exit 1; }
+          tar -C dist -cf apps.tar mac win update
+      - if: steps.check.outputs.skip != 'true'
+        uses: actions/upload-artifact@v4
+        with: { name: apps, path: apps.tar, retention-days: 3 }
+
+  mac:
+    needs: build
+    if: needs.build.outputs.skip != 'true'
+    runs-on: macos-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: apps }
+      - run: tar -xf apps.tar
+      - name: Signature ad hoc (évite « appli endommagée » sur Apple Silicon)
+        run: |
+          xattr -cr "mac/Job Radar.app"
+          codesign --force --deep --sign - "mac/Job Radar.app"
+      - name: Test de lancement sur un vrai Mac
+        run: |
+          "mac/Job Radar.app/Contents/MacOS/JobRadar" --no-open &
+          for i in $(seq 1 30); do sleep 1; curl -sf http://127.0.0.1:4242/api/version && break; done
+          curl -sf http://127.0.0.1:4242/api/version | grep -q job-radar
+          curl -sf http://127.0.0.1:4242/ | grep -q "Job Radar"
+          curl -sf -X POST -H 'x-job-radar: quit' http://127.0.0.1:4242/api/quit
+      - name: Fabrication du .dmg
+        run: |
+          mkdir dmg && cp -R "mac/Job Radar.app" dmg/ && ln -s /Applications dmg/Applications
+          cp mac/LISEZMOI.txt dmg/ 2>/dev/null || true
+          hdiutil create -volname "Job Radar" -srcfolder dmg -ov -format UDZO Job-Radar.dmg
+      - uses: actions/upload-artifact@v4
+        with: { name: dmg, path: Job-Radar.dmg, retention-days: 3 }
+
+  windows:
+    needs: build
+    if: needs.build.outputs.skip != 'true'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: apps }
+      - run: tar -xf apps.tar
+        shell: bash
+      - name: Test de lancement sur un vrai Windows
+        shell: pwsh
+        run: |
+          Copy-Item "win/Job Radar.exe" Job-Radar.exe
+          Start-Process -FilePath ".\Job-Radar.exe" -ArgumentList "--no-open"
+          $ok = $false
+          for ($i = 0; $i -lt 40; $i++) { Start-Sleep 1; try { $v = Invoke-RestMethod http://127.0.0.1:4242/api/version; if ($v.app -eq 'job-radar') { $ok = $true; break } } catch {} }
+          if (-not $ok) { Get-Content "$env:APPDATA\Job Radar\data\job-radar.log" -ErrorAction SilentlyContinue; throw "Job Radar.exe ne démarre pas" }
+          Invoke-RestMethod -Method Post -Headers @{ 'x-job-radar' = 'quit' } http://127.0.0.1:4242/api/quit
+      - uses: actions/upload-artifact@v4
+        with: { name: exe, path: Job-Radar.exe, retention-days: 3 }
+
+  publish:
+    needs: [mac, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+      - name: Publication dans le dépôt de téléchargements
+        env:
+          GH_TOKEN: ${{ vars.RELEASES_REPO && secrets.RELEASES_TOKEN || github.token }}
+        run: |
+          # Les applis et les mises à jour doivent pouvoir être téléchargées sans compte GitHub
+          PUB=$(curl -s -o /dev/null -w '%{http_code}' "https://api.github.com/repos/$RELEASES_REPO")
+          [ "$PUB" = 200 ] || { echo "::error::Le dépôt $RELEASES_REPO n'est pas public : Settings → General → Danger Zone → Change visibility → Public"; exit 1; }
+          tar -xf apps/apps.tar
+          V=$(node -p "require('./update/manifest.json').version")
+          NOTES=$(node -p "require('./update/manifest.json').notes")
+          gh release create "v$V" --repo "$RELEASES_REPO" --title "Job Radar $V" --notes "$NOTES
+          
+          **Mac** : Job-Radar.dmg · **Windows** : Job-Radar.exe" \
+            dmg/Job-Radar.dmg exe/Job-Radar.exe update/manifest.json update/*.pack

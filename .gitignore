@@ -1,0 +1,9 @@
+node_modules/
+data/
+config.json
+cv/
+dist/
+build/.cache/
+build/.keys/
+src/build-info.json
+build/google.json

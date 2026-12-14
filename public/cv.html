@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><title>CV</title>
+<style>
+  @page { size: A4; margin: 0; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #888; font-family: "Open Sans", "Segoe UI", system-ui, sans-serif; color: #222; }
+  .bar { position: sticky; top: 0; background: #111; color: #fff; padding: 10px; text-align: center; font-size: 14px; z-index: 2; }
+  .bar button { margin-left: 10px; padding: 6px 14px; border-radius: 99px; border: 0; background: #1d9bf0; color: #fff; font-weight: 600; cursor: pointer; }
+  .page { width: 210mm; min-height: 297mm; margin: 20px auto; background: #fff; display: grid; grid-template-columns: 74mm 1fr; box-shadow: 0 10px 40px rgba(0,0,0,.3); }
+  .side { background: #0d0d0d; color: #eee; }
+  .side img { width: 100%; aspect-ratio: 1/1.1; object-fit: cover; display: block; }
+  .side .in { padding: 8mm 8mm 10mm; }
+  .side h3 { font-family: Montserrat, "Segoe UI", sans-serif; letter-spacing: 1.5px; font-size: 13pt; margin: 7mm 0 3mm; }
+  .side p, .side li { font-size: 10pt; margin: 0 0 2.2mm; line-height: 1.35; list-style: none; }
+  .side ul { padding: 0; margin: 0; }
+  .main { padding: 14mm 12mm 12mm 11mm; }
+  h1 { font-family: Montserrat, "Segoe UI", sans-serif; font-size: 27pt; margin: 0; letter-spacing: 1px; text-transform: uppercase; }
+  .headline { color: #5b7fa6; letter-spacing: 1.5px; text-transform: uppercase; font-size: 11.5pt; margin: 2mm 0 6mm; }
+  .summary { font-size: 10pt; margin: -2mm 0 5mm; line-height: 1.45; color: #333; }
+  h2 { font-family: Montserrat, "Segoe UI", sans-serif; font-size: 13pt; border-bottom: 1.5px solid #111; padding-bottom: 1.5mm; margin: 5mm 0 4mm; text-transform: uppercase; letter-spacing: .5px; }
+  .job h4 { margin: 0; font-size: 10.5pt; text-transform: uppercase; font-family: Montserrat, "Segoe UI", sans-serif; }
+  .meta { color: #5b7fa6; font-size: 9pt; margin: 1mm 0 2mm; }
+  .job ul { margin: 0 0 5mm; padding-left: 5mm; } .job li { font-size: 10pt; margin-bottom: 1.6mm; line-height: 1.4; }
+  @media print { body { background: #fff; } .bar { display: none; } .page { margin: 0; box-shadow: none; } .side { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
+</style></head>
+<body>
+<div class="bar">Aperçu du CV — <b>Imprimer → Enregistrer en PDF</b> (marges : aucune, arrière-plans : activés)<button onclick="print()">🖨️ Imprimer / PDF</button></div>
+<div id="cv"></div>
+<script>
+const e = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const cv = JSON.parse(localStorage.getItem('jr-cv-print') || 'null');
+if (!cv) document.getElementById('cv').innerHTML = '<p style="color:#fff;text-align:center">Aucun CV à afficher.</p>';
+else {
+  document.title = 'CV ' + cv.name;
+  const c = cv.contact || {};
+  document.getElementById('cv').innerHTML = `<div class="page">
+    <aside class="side"><img src="/cv/photo.jpg" onerror="this.remove()"><div class="in">
+      <h3>CONTACT</h3>${[c.location, c.email, c.phone, ...(c.links || [])].filter(Boolean).map((x) => `<p>${e(x)}</p>`).join('')}
+      <h3>COMPÉTENCES</h3><ul>${(cv.skills || []).map((x) => `<li>${e(x)}</li>`).join('')}</ul>
+      ${cv.languages?.length ? `<h3>LANGUES</h3><ul>${cv.languages.map((x) => `<li>${e(x)}</li>`).join('')}</ul>` : ''}
+      ${cv.interests?.length ? `<h3>CENTRES D'INTÉRÊT</h3><ul>${cv.interests.map((x) => `<li>${e(x)}</li>`).join('')}</ul>` : ''}
+    </div></aside>
+    <main class="main"><h1>${e(cv.name)}</h1><div class="headline">${e(cv.headline)}</div>
+      ${cv.summary ? `<p class="summary">${e(cv.summary)}</p>` : ''}
+      <h2>Expériences professionnelles</h2>
+      ${(cv.experiences || []).map((j) => `<div class="job"><h4>${e(j.title)}</h4><div class="meta">${[j.company, j.location, j.period].filter(Boolean).map(e).join(' · ')}</div><ul>${j.bullets.map((b) => `<li>${e(b)}</li>`).join('')}</ul></div>`).join('')}
+      <h2>Formation</h2>
+      ${(cv.education || []).map((f) => `<div class="job"><h4>${e(f.title)}</h4><div class="meta">${[f.school, f.location, f.period].filter(Boolean).map(e).join(' · ')}</div></div>`).join('')}
+    </main></div>`;
+}
+</script></body></html>
