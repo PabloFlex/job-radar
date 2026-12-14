@@ -51,7 +51,7 @@ jobs:
             git fetch --force origin "refs/tags/${GITHUB_REF_NAME}:refs/tags/${GITHUB_REF_NAME}" || true
             NOTES="$(git tag -l --format='%(contents)' "${GITHUB_REF_NAME}")"
           else
-            NOTES="$(git log -1 --format=%b | sed '/^Co-Authored-By:/d;/^Claude-Session:/d')"
+            NOTES="$(git log -1 --grep='^Version ' --format=%b | sed '/^Co-Authored-By:/d;/^Claude-Session:/d')"
           fi
           NOTES="$(printf '%s' "$NOTES" | head -c 2000)"
           { echo 'JR_NOTES<<EOF_NOTES'; echo "${NOTES:-Améliorations et corrections}"; echo 'EOF_NOTES'; } >> "$GITHUB_ENV"
