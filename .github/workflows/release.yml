@@ -119,6 +119,26 @@ jobs:
           for ($i = 0; $i -lt 40; $i++) { Start-Sleep 1; try { $v = Invoke-RestMethod http://127.0.0.1:4242/api/version; if ($v.app -eq 'job-radar') { $ok = $true; break } } catch {} }
           if (-not $ok) { Get-Content "$env:APPDATA\Job Radar\data\job-radar.log" -ErrorAction SilentlyContinue; throw "Job Radar.exe ne démarre pas" }
           Invoke-RestMethod -Method Post -Headers @{ 'x-job-radar' = 'quit' } http://127.0.0.1:4242/api/quit
+      # Signature SignPath (activée dès que le secret SIGNPATH_API_TOKEN et la variable SIGNPATH_ORGANIZATION_ID existent)
+      - id: unsigned
+        uses: actions/upload-artifact@v5
+        with: { name: exe-unsigned, path: Job-Radar.exe, retention-days: 3 }
+      - id: signpath
+        if: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
+        uses: signpath/github-action-submit-signing-request@v1
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'job-radar' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG || 'release-signing' }}
+          github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: signed
+      - name: Exe final (signé si possible)
+        shell: pwsh
+        run: |
+          if (Test-Path signed/Job-Radar.exe) { Copy-Item -Force signed/Job-Radar.exe Job-Radar.exe; "✅ Exe signé par SignPath" } else { "ℹ️ Exe non signé (SignPath pas encore configuré)" }
+          Get-AuthenticodeSignature Job-Radar.exe | Format-List Status, SignerCertificate
       - uses: actions/upload-artifact@v5
         with: { name: exe, path: Job-Radar.exe, retention-days: 3 }
 

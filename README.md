@@ -121,3 +121,25 @@ Tout reste sur ton ordi : `config.json` (identifiants) et `data/db.json` (donné
 | `npm test` | Tester le classement des mails |
 
 Logs : `data/job-radar.log`. Pour tout recalculer : menu ⋯ → « Tout recalculer depuis Gmail ».
+
+
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+
+- **Committers and reviewers:** [PabloFlex](https://github.com/PabloFlex)
+- **Approvers:** [PabloFlex](https://github.com/PabloFlex)
+
+The Windows executable is built from this repository by GitHub Actions only (`.github/workflows/release.yml`); no locally built binary is ever signed.
+
+## Privacy policy
+
+Job Radar runs entirely on the user's computer and has no server of its own. It does not collect telemetry or analytics. It connects only to:
+
+- **Gmail** (IMAP), with the user's own Google sign-in or app password, to read job-application e-mails;
+- **Google** (accounts.google.com, oauth2.googleapis.com), only when the user chooses "Sign in with Google";
+- **GitHub** (this repository's Releases), to check for and download signed updates;
+- **geo.api.gouv.fr**, to look up French cities typed in the search settings;
+- services the user explicitly connects in the settings with their own keys: **France Travail API**, **Adzuna API**, and the **Claude API** (Anthropic) for the optional "Radar" assistant, CV tailoring and web job watch.
+
+E-mails, applications, CV and settings are stored only in the user's local data folder and are never sent elsewhere, except the excerpts the user asks the optional Claude assistant to analyse.
