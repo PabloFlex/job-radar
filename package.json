@@ -9,7 +9,7 @@
     "setup": "node scripts/setup.js",
     "autostart:install": "node scripts/autostart.js install",
     "autostart:remove": "node scripts/autostart.js remove",
-    "test": "node scripts/test-classify.js",
+    "test": "node scripts/test-classify.js && node scripts/test-store.js",
     "agent:setup": "node scripts/agent-setup.js",
     "build": "node scripts/build.js all",
     "release": "node scripts/release.js"

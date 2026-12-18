@@ -12,6 +12,20 @@ const STATUS_RANK = { sent: 0, confirmed: 1, viewed: 2, message: 3, interview: 4
 const KIND_TO_STATUS = { application: 'sent', confirmation: 'confirmed', viewed: 'viewed', message: 'message', interview: 'interview', offer: 'offer', rejection: 'rejected' };
 
 const companyKey = (c) => norm(c || '').replace(/\b(sas|sa|sarl|group|groupe|france|paris|the|inc|ltd|gmbh)\b/g, '').replace(/[^a-z0-9]/g, '');
+// Domaines des logiciels de recrutement : le vrai nom de l'entreprise est le sous-domaine (ex. acme.teamtailor-mail.com)
+const ATS = /(teamtailor(-mail)?|talent-soft|welcomekit|smartrecruiters|lever|greenhouse|workday|myworkdayjobs|recruitee|jobvite|taleo|successfactors|icims|breezy|workable|flatchr|beetween|digitalrecruiters|jazzhr|personio|join)\./;
+const GENERIC_MAIL = /^(gmail|googlemail|outlook|hotmail|live|yahoo|icloud|me|orange|free|sfr|wanadoo|laposte|protonmail|gmx)\./;
+// « qonto » pour rh@qonto.com ou jobs.qonto.com, « acme » pour acme.teamtailor-mail.com
+function domainRoot(domain) {
+  const d = (domain || '').toLowerCase();
+  if (!d || GENERIC_MAIL.test(d) || GENERIC_PLATFORM.test(d)) return '';
+  const parts = d.split('.');
+  if (ATS.test(d)) return parts.length > 2 ? parts[0].replace(/[^a-z0-9]/g, '') : '';
+  return (parts.length >= 2 ? parts[parts.length - 2] : parts[0]).replace(/[^a-z0-9]/g, '');
+}
+const RESPONSE_KINDS = ['viewed', 'message', 'interview', 'offer', 'rejection'];
+const flat = (t) => ' ' + norm(t || '').replace(/[^a-z0-9]+/g, ' ') + ' ';
+
 const titleKey = (t) => norm(t || '').replace(/\b(h\/f|f\/h|m\/f|h\/f\/x|f\/h\/x|h\/f\/nb|cdi|senior|junior)\b/g, '').replace(/[^a-z0-9]/g, '');
 
 class Store {
@@ -38,29 +52,49 @@ class Store {
 
   threadApp(threadId) { return this.db.apps.find((a) => a.threadIds.includes(threadId)); }
 
-  findApp({ threadId, senderAddr, company, title }) {
+  // Retrouve la candidature à laquelle appartient un mail.
+  // Indices : même fil Gmail > même expéditeur > même entreprise (nom ou domaine) > même poste > entreprise/poste cités dans le mail.
+  findApp({ threadId, senderAddr, company, title, text, kind }) {
     const apps = this.db.apps;
     if (threadId) { const a = apps.find((x) => x.threadIds.includes(threadId)); if (a) return a; }
     const domain = (senderAddr || '').split('@')[1] || '';
     const specificSender = senderAddr && !GENERIC_PLATFORM.test(domain) && !/^(no-?reply|noreply|ne-?pas-?repondre|donotreply)@/.test(senderAddr);
     const ck = companyKey(company);
     const tk = titleKey(title);
+    const root = domainRoot(domain);
+    const body = text ? flat(text) : '';
+    const sameKey = (a, b, min) => a && b && (a === b || (b.length > min && (a.includes(b) || b.includes(a))));
     const scored = apps.map((a) => {
       let s = 0;
       if (specificSender && a.senders.includes(senderAddr)) s += 5;
-      if (ck && a.companyKey && (a.companyKey === ck || (ck.length > 3 && (a.companyKey.includes(ck) || ck.includes(a.companyKey))))) s += 4;
-      if (tk && a.titleKey && (a.titleKey === tk || (tk.length > 6 && (a.titleKey.includes(tk) || tk.includes(a.titleKey))))) s += 3;
-      if (!specificSender && domain && a.senderDomains.includes(domain) && !GENERIC_PLATFORM.test(domain) && !/talent-soft|teamtailor|welcomekit|smartrecruiters|lever|greenhouse|workday|recruitee/.test(domain)) s += 2;
+      if (ck && sameKey(a.companyKey, ck, 3)) s += 4;
+      else if (root && root.length > 2 && sameKey(a.companyKey, root, 3)) s += 4; // rh@acme.fr ↔ candidature « Acme »
+      if (tk && sameKey(a.titleKey, tk, 6)) s += 3;
+      // deux postes différents dans la même entreprise : ne pas fusionner
+      else if (tk && a.titleKey && tk.length > 6 && a.titleKey.length > 6 && !a.title.startsWith('(')) {
+        if (kind === 'application' || kind === 'confirmation') return { a, s: 0 }; // nouvel accusé de réception pour un autre poste = nouveau suivi
+        s -= 3;
+      }
+      if (!specificSender && domain && a.senderDomains.includes(domain) && !GENERIC_PLATFORM.test(domain) && !ATS.test(domain)) s += 2;
+      if (body) {
+        const cn = flat(a.company).trim();
+        if (cn.length >= 3 && !a.company.startsWith('(') && body.includes(' ' + cn + ' ')) s += 3; // entreprise citée dans le mail
+        const tn = flat(a.title).trim();
+        if (tn.length >= 8 && !a.title.startsWith('(') && body.includes(' ' + tn + ' ')) s += 3; // intitulé cité dans le mail
+      }
       return { a, s };
-    }).filter((x) => x.s >= 4).sort((x, y) => y.s - x.s || y.a.updatedAt - x.a.updatedAt);
-    return scored[0] ? scored[0].a : null;
+    }).filter((x) => x.s > 0).sort((x, y) => y.s - x.s || y.a.updatedAt - x.a.updatedAt);
+    if (scored[0] && scored[0].s >= 4) return scored[0].a;
+    // une réponse (vue, refus, entretien…) qui ne cite qu'une seule candidature connue : c'est elle
+    if (RESPONSE_KINDS.includes(kind) && scored.length && scored[0].s >= 3 && (scored.length === 1 || scored[1].s < 3)) return scored[0].a;
+    return null;
   }
 
   // Applique un email classé. Retourne { app, event } ou null
   applyMessage(m, c, { live }) {
     const status = KIND_TO_STATUS[c.kind];
     if (!status) return null;
-    let app = this.findApp({ threadId: m.threadId, senderAddr: m.isSent ? null : m.from.address, company: c.company, title: c.title });
+    let app = this.findApp({ threadId: m.threadId, senderAddr: m.isSent ? null : m.from.address, company: c.company, title: c.title, text: `${m.subject || ''}\n${m.text || m.snippet || ''}`.slice(0, 6000), kind: c.kind });
     let created = false;
     if (!app) {
       app = {
