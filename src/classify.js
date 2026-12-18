@@ -53,7 +53,7 @@ const RX = {
     /we (have )?received your application/, /votre candidature a ete enregistree/, /confirmation de (votre )?candidature/
   ],
   // « sans retour de notre part sous un mois, considère que ta candidature n'a pas été retenue » : ce n'est pas un refus
-  conditionalRejection: /(sans|si (tu n'as|vous n'avez|tu n'avais|vous n'aviez) (pas|aucun)( eu)?( de)?|a defaut de|en l'absence de|faute de)\s*(retour|reponse|nouvelles?)[^\n]{0,200}?(retenue?|suite (favorable|positive)|negative|aboutie?|pas ete selectionnee?)/g,
+  conditionalRejection: /(sans|si (tu n'as|vous n'avez|tu n'avais|vous n'aviez) (pas|aucun)( eu)?( de)?|a defaut de|en l'absence de|faute de)\s*(retour|reponse|nouvelles?)[^\n]{0,200}?(retenue?|suite|negative|aboutie?|selectionnee?|pas pour (toi|vous))/g,
   applicationWords: /candidature|postul|curriculum|\bcv\b|lettre de motivation|application|apply|poste de|offre d'emploi|recrutement|recruit/
 };
 
