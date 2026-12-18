@@ -35,7 +35,8 @@ const RX = {
     /not been selected/, /we regret/, /position has been filled/, /other candidates whose/
   ],
   rejectionWeak: [/au regret/, /avons le regret/, /malheureusement/, /unfortunately/, /ne pas (pouvoir )?retenir/],
-  stillPending: [/(nous l'|l')etudions/, /reviendrons vers vous/, /revenons vers vous/, /plus brefs delais/, /will (get back|be in touch)/, /etudier votre (candidature|profil)/],
+  stillPending: [/(nous l'|l')etudions/, /reviendrons vers vous/, /revenons vers vous/, /plus brefs delais/, /will (get back|be in touch)/, /etudier (votre|ta) (candidature|profil)/,
+    /revient vers toi/, /reviendra vers toi/, /prendre le temps de la (regarder|lire|etudier)/, /la regarder attentivement/, /nous l'etudions|on l'etudie/],
   offer: [/promesse d'embauche/, /proposition (d'embauche|de contrat|salariale)/, /heureux de vous (proposer|annoncer).{0,40}(poste|contrat|rejoindre)/, /pleased to offer/, /offer letter/, /lettre d'offre/],
   interview: [
     /entretien/, /echange (telephonique|en visio|visio|rapide|de \d+)/, /vos disponibilites/, /(seriez|etes)-vous disponible/, /creneau/,
@@ -47,9 +48,12 @@ const RX = {
   confirmation: [
     /bien recu votre candidature/, /candidature (a )?bien (ete )?recue/, /candidature bien recue/, /accuser reception de votre candidature/,
     /thank you for (applying|your application|your interest)/, /application (has been |was )?(sent|received|submitted)/, /candidature (a ete |a bien ete )?(envoyee|transmise)/,
-    /dossier de candidature a ete transmis/, /(application|candidature).{0,80}(has been|a ete|a bien ete) (sent|envoyee|transmise)/, /confirmons que nous avons bien recu/, /merci pour votre candidature/, /merci d'avoir postule/,
+    /dossier de candidature a ete transmis/, /(application|candidature).{0,80}(has been|a ete|a bien ete) (sent|envoyee|transmise)/, /confirmons que nous avons bien recu/, /merci (pour|de) (votre|ta) candidature/, /merci d'avoir postule/, /merci (pour|de) (votre|ton|ta) interet/,
+    /on (va |te )?(prendre le temps|reviendra|revient) vers toi/, /(nous )?reviendrons vers (toi|vous)/,
     /we (have )?received your application/, /votre candidature a ete enregistree/, /confirmation de (votre )?candidature/
   ],
+  // « sans retour de notre part sous un mois, considère que ta candidature n'a pas été retenue » : ce n'est pas un refus
+  conditionalRejection: /(sans|si (tu n'as|vous n'avez|tu n'avais|vous n'aviez) (pas|aucun)( eu)?( de)?|a defaut de|en l'absence de|faute de)\s*(retour|reponse|nouvelles?)[^\n]{0,200}?(retenue?|suite (favorable|positive)|negative|aboutie?|pas ete selectionnee?)/g,
   applicationWords: /candidature|postul|curriculum|\bcv\b|lettre de motivation|application|apply|poste de|offre d'emploi|recrutement|recruit/
 };
 
@@ -80,6 +84,14 @@ function cleanTitle(t) {
   return t;
 }
 
+// acme-studio.teamtailor-mail.com → « Acme Studio » (logiciels de recrutement : l'entreprise est le sous-domaine)
+function atsCompany(addr) {
+  const d = (addr.split('@')[1] || '').toLowerCase();
+  const mm = d.match(/^([a-z0-9-]+)\.(?:teamtailor(?:-mail)?|recruitee|workable|breezy|welcomekit|smartrecruiters|lever|greenhouse|jobvite|flatchr|personio)\./);
+  if (!mm || /^(mail|email|notifications?|no-?reply|jobs|careers|app|candidates)$/.test(mm[1])) return null;
+  return mm[1].split('-').map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+}
+
 function domainCompany(addr) {
   const d = (addr.split('@')[1] || '').toLowerCase();
   if (!d || GENERIC_PLATFORM.test(d) || /gmail|yahoo|hotmail|outlook|live\.|orange\.fr|free\.fr|laposte|icloud|wanadoo|sfr\.fr/.test(d)) return null;
@@ -104,6 +116,10 @@ function extractCompany(m, text) {
     () => (mm = subj.match(/(?:applying|application) (?:at|to) ([^!,.\-]+)/i)) && mm[1],
     () => (mm = subj.match(/^([A-Z][\w&' .-]{1,30}?)\s+(votre candidature|your application)/i)) && mm[1],
     () => (mm = name.match(/(?:équipe|equipe)\s+(?:rh|recrutement|talent)\s+(?:de|d'|du)\s+(.+)/i)) && mm[1],
+    // « Romy - Acme Studio », « Léa | Acme » : prénom du recruteur puis entreprise
+    () => (mm = name.match(/^[A-ZÀ-Ý][a-zà-ÿ'-]+(?:\s[A-ZÀ-Ý]\.?)?\s*[-–|]\s*(.+)$/)) && !/^(recrutement|recruitment|talent|careers|rh|hr|jobs)\b/i.test(mm[1]) && mm[1],
+    () => (mm = subj.match(/(?:int[ée]r[êe]t|candidature|postul[ée]) (?:pour|chez|à|a) ([A-Z][\w&'. -]{1,40}?)\s*[.!?]*$/)) && mm[1],
+    () => atsCompany(addr),
     () => (mm = name.match(/recrutement\s*[-–:]\s*(.+)/i)) && mm[1],
     () => (mm = name.match(/^(.+?)\s*[-–|]\s*(?:recrutement|recruitment|talent|careers|rh)/i)) && mm[1],
     () => (mm = name.match(/^(.+?)\s+(?:TA team|talent acquisition|recruiting|recruitment|careers|jobs|hiring)/i)) && mm[1],
@@ -129,7 +145,7 @@ function extractTitle(m, text) {
     () => (mm = subj.match(/Offre\s+(.+?)\s+-\s+[\w-]+-\d+/i)) && mm[1],
     () => (mm = subj.match(/application for (.+?) sent/i)) && mm[1],
     () => (mm = subj.match(/N°\s*\w+\s*-\s*.+?\s*-\s*(.+)$/i)) && mm[1],
-    () => (mm = text.match(/(?:pour le poste de|au poste de|pour le poste|for the position of|for the role of|pour l'offre(?: d'emploi)?|à l'offre d'emploi|pour l'annonce|en réponse à l'offre)\s*:?\s*["«“]?([^"»”\n]{3,120}?)["»”]?(?:[,.\n]| chez| au sein| nous| et | -|$)/i)) && mm[1],
+    () => (mm = text.match(/(?:pour le poste de|au poste de|pour le poste|for the position of|for the role of|pour l'offre(?: d'emploi)?|à l'offre d'emploi|pour l'annonce|en réponse à l'offre)\s*:?\s*["«“]?([^"»”\n]{3,120}?)["»”]?(?:[,\n!🙌]|\.(?:\s|$)| chez| au sein| nous| et | - |$)/iu)) && mm[1],
     () => (mm = subj.match(/candidature (?:pour|au poste de|:)\s*(.+)$/i)) && mm[1]
   ];
   for (const t of tries) {
@@ -223,6 +239,7 @@ function classify(m) {
   const nsubj = norm(subj);
   const ntext = norm(text);
   const all = nsubj + '\n' + ntext.slice(0, 6000);
+  const allR = all.replace(RX.conditionalRejection, ' '); // pour la détection des refus
   const platform = platformOf(addr) || platformOf(norm(text.slice(0, 3000))) || null;
 
   // 1) Mail envoyé par moi
@@ -239,7 +256,7 @@ function classify(m) {
   if (any(IGNORE_SENDERS, addr)) return { kind: 'ignore' };
 
   // 2) Alertes d'offres
-  if (any(ALERT_SENDERS, addr) && !any(RX.confirmation, all) && !any(RX.rejection, all) && !any(RX.viewed, all) && !/votre candidature|your application/.test(nsubj)) {
+  if (any(ALERT_SENDERS, addr) && !any(RX.confirmation, all) && !any(RX.rejection, allR) && !any(RX.viewed, all) && !/votre candidature|your application/.test(nsubj)) {
     const src = platformOf(addr) || addr.split('@')[1];
     return { kind: 'offer_alert', offers: extractOffers(m.html, src), platform: src };
   }
@@ -253,8 +270,8 @@ function classify(m) {
 
   let kind = null;
   if (any(RX.offer, all)) kind = 'offer';
-  else if (any(RX.rejection, all)) kind = 'rejection';
-  else if (any(RX.rejectionWeak, all) && !(any(RX.confirmation, all) && any(RX.stillPending, all))) kind = 'rejection';
+  else if (any(RX.rejection, allR)) kind = 'rejection';
+  else if (any(RX.rejectionWeak, allR) && !(any(RX.confirmation, all) && any(RX.stillPending, all))) kind = 'rejection';
   else if (any(RX.viewed, all)) kind = 'viewed';
   else if (any(RX.confirmation, all)) kind = 'confirmation';
   else if (any(RX.interview, all)) kind = 'interview';

@@ -19,6 +19,9 @@ const cases = [
   [M('no-reply@paynow.com', 'Paynow', 'Rappel : veuillez fournir plus d\'informations', 'Nous avons besoin de quelques informations'), 'ignore', null],
   [M('jobs-noreply@linkedin.com', 'LinkedIn', 'Camille, votre candidature a été envoyée à Fintra', 'Votre candidature a été envoyée à Fintra. Développeur React Native'), 'confirmation', 'Fintra'],
   [M('recrutement@fintra.io', 'Fintra Recrutement', 'Votre candidature chez Fintra', "Bonjour Camille, après étude de votre profil, nous avons décidé de poursuivre avec d'autres candidats dont le profil correspond davantage. Unfortunately"), 'rejection', 'Fintra'],
+  [M('lea@studio-nova.teamtailor-mail.com', 'Léa - Studio Nova', 'On kiffe ton intérêt pour Studio Nova.', "Salut Camille, Merci pour ta candidature au poste de Développeur Full-Stack JavaScript Node.js · React Native - (H/F) 🙌 On va prendre le temps de la regarder attentivement et on revient vers toi dès que possible. Si tu n'as pas de retour de notre part sous un mois, tu peux considérer que ta candidature n'a pas été retenue."), 'confirmation', 'Studio Nova'],
+  [M('rh@verdeo.eco', 'Verdeo RH', 'Votre candidature', "Bonjour, sans réponse de notre part sous 15 jours, considérez que votre candidature n'a pas été retenue. Merci pour votre candidature, nous reviendrons vers vous."), 'confirmation', null],
+  [M('rh@verdeo.eco', 'Verdeo RH', 'Votre candidature', "Bonjour, après étude, votre candidature n'a pas été retenue."), 'rejection', null],
   [M('moi@gmail.com', 'Camille', 'Candidature - Développeur React Native', 'Bonjour, veuillez trouver ci-joint mon CV et ma lettre de motivation', { isSent: true, hasPdf: true, to: [{ address: 'jobs@lunchly.co', name: 'Lunchly' }] }), 'application', 'Lunchly'],
   [M('moi@gmail.com', 'Camille', 'Fwd: Proposition de poste', 'transféré', { isSent: true }), 'ignore', null]
 ];
