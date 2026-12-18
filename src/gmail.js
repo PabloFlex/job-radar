@@ -109,12 +109,16 @@ class GmailWatcher extends EventEmitter {
       const chunk = set.slice(i, i + 40);
       for await (const msg of client.fetch(chunk, { uid: true, source: true, threadId: true, labels: true, internalDate: true, emailId: true }, { uid: true })) {
         if (this.store.isSeen(msg.emailId)) continue;
-        msgs.push(await this.normalize(msg));
+        try { msgs.push(await this.normalize(msg)); } catch (e) { console.error('[gmail] mail illisible ignoré :', e.message); }
       }
       this.setStatus('rattrapage…', { progress: Math.min(i + 40, set.length), total: set.length });
     }
     msgs.sort((a, b) => a.date - b.date);
-    for (const m of msgs) this.emit('message', m, { live: false });
+    let bad = 0;
+    for (const m of msgs) {
+      try { this.emit('message', m, { live: false }); } catch (e) { bad++; console.error('[gmail] mail ignoré :', m.subject, '-', e.message); }
+    }
+    if (bad) console.error(`[gmail] ${bad} mail(s) n'ont pas pu être analysés`);
     const meta = this.store.db.meta;
     meta.backfillDone = true;
     meta.uidValidity = uidValidity;
@@ -122,6 +126,7 @@ class GmailWatcher extends EventEmitter {
     meta.lastUid = Math.max(meta.lastUid || 0, client.mailbox.uidNext - 1);
     this.store.save();
     this.emit('backfill_done', { count: msgs.length });
+    if (this.client === client) this.setStatus('en direct', { mailbox: this.mailbox });
   }
 
   async checkNew() {
@@ -136,10 +141,12 @@ class GmailWatcher extends EventEmitter {
       if (msg.uid < from) continue;
       meta.lastUid = Math.max(meta.lastUid || 0, msg.uid);
       if (this.store.isSeen(msg.emailId)) continue;
-      fresh.push(await this.normalize(msg));
+      try { fresh.push(await this.normalize(msg)); } catch (e) { console.error('[gmail] mail illisible ignoré :', e.message); }
     }
     fresh.sort((a, b) => a.date - b.date);
-    for (const m of fresh) this.emit('message', m, { live: true });
+    for (const m of fresh) {
+      try { this.emit('message', m, { live: true }); } catch (e) { console.error('[gmail] mail ignoré :', m.subject, '-', e.message); }
+    }
     if (fresh.length) this.store.save();
   }
 

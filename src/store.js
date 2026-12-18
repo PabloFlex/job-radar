@@ -152,14 +152,46 @@ class Store {
   updateApp(appId, patch) {
     const a = this.db.apps.find((x) => x.id === appId);
     if (!a) return null;
-    for (const k of ['company', 'title', 'notes', 'starred', 'platform']) if (k in patch) a[k] = patch[k];
+    for (const k of ['company', 'title', 'notes', 'starred', 'platform', 'nextStep', 'nextDate', 'repliedAt']) if (k in patch) { a[k] = patch[k]; (a.edited = a.edited || {})[k] = true; }
     if ('company' in patch) a.companyKey = companyKey(patch.company);
     if ('title' in patch) a.titleKey = titleKey(patch.title);
-    if ('status' in patch) { a.status = patch.status; a.manualStatus = true; }
+    if ('status' in patch) { a.status = patch.status; a.manualStatus = true; (a.edited = a.edited || {}).status = true; }
+    if (patch.resetStatus && a.edited) delete a.edited.status;
     if (patch.resetStatus) { a.manualStatus = false; a.status = computeStatus(a); }
     if (patch.relancedAt) a.relancedAt = patch.relancedAt;
     this.save();
     return a;
+  }
+
+  // « Tout recalculer » : on met de côté ce que tu as saisi à la main, repéré par les mails de la fiche
+  keepEdits() {
+    const kept = [];
+    for (const a of this.db.apps) {
+      if (a.platform === 'Manuel') continue;
+      const fields = {};
+      for (const k of Object.keys(a.edited || {})) fields[k] = k === 'status' ? a.status : a[k];
+      if (a.relancedAt) fields.relancedAt = a.relancedAt;
+      if (!Object.keys(fields).length) continue;
+      kept.push({ threads: a.threadIds || [], mails: a.events.map((e) => e.id).filter(Boolean), fields });
+    }
+    this.db.meta.keptEdits = kept;
+  }
+
+  restoreEdits() {
+    const kept = this.db.meta.keptEdits || [];
+    delete this.db.meta.keptEdits;
+    for (const k of kept) {
+      const a = this.db.apps.find((x) => (x.threadIds || []).some((t) => k.threads.includes(t)) || x.events.some((e) => k.mails.includes(e.id)));
+      if (!a) continue;
+      for (const [f, v] of Object.entries(k.fields)) {
+        if (f === 'relancedAt') { a.relancedAt = v; continue; }
+        if (f === 'status') { a.status = v; a.manualStatus = true; } else a[f] = v;
+        if (f === 'company') a.companyKey = companyKey(v);
+        if (f === 'title') a.titleKey = titleKey(v);
+        (a.edited = a.edited || {})[f] = true;
+      }
+    }
+    this.save();
   }
 
   mergeApps(targetId, sourceId) {

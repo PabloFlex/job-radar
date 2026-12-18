@@ -5,13 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Job Radar</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📡</text></svg>" />
-  <link rel="stylesheet" href="/style.css?v=4.0.0" />
+  <link rel="stylesheet" href="/style.css?v=4.2.0" />
 </head>
 <body>
   <header class="top">
     <div class="brand"><span class="logo">📡</span> Job Radar</div>
     <nav class="tabs-top" id="tabs">
       <button data-tab="suivi" class="on">📊 Suivi</button>
+      <button data-tab="proc">🤝 Process <span class="badge hidden" id="procBadge"></span></button>
       <button data-tab="live">⚡ Live <span class="badge hidden" id="liveBadge"></span></button>
     </nav>
     <div id="status" class="status"><span class="dot"></span><span class="txt">…</span></div>
@@ -47,6 +48,11 @@
       </div>
       <div class="twrap"><table class="apps" id="appsTable"></table></div>
     </section>
+  </main>
+
+  <main class="dash proc hidden" id="proc">
+    <section class="pkpis" id="pkpis"></section>
+    <div id="procBody"></div>
   </main>
 
   <main class="deck hidden" id="deck">
@@ -85,8 +91,8 @@
   <div id="settings" class="mutator hidden"></div>
   <div id="toasts" class="toasts"></div>
 
-  <script src="/app.js?v=4.0.0"></script>
-  <script src="/radar.js?v=4.0.0"></script>
-  <script src="/setup.js?v=4.0.0"></script>
+  <script src="/app.js?v=4.2.0"></script>
+  <script src="/radar.js?v=4.2.0"></script>
+  <script src="/setup.js?v=4.2.0"></script>
 </body>
 </html>

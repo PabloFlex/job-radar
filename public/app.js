@@ -21,6 +21,7 @@ const daysSince = (t) => Math.floor((Date.now() - t) / DAY);
 // ---------- Rendu ----------
 function render() {
   renderDash();
+  renderProc();
 
   // feed
   const feed = S.feed.filter((f) => match(f.company, f.title, f.subject, (f.top || []).join(' ')));
@@ -208,12 +209,13 @@ function setTab(t) {
   S.tab = t;
   localStorage.setItem('jr-tab', t);
   $('#dash').classList.toggle('hidden', t !== 'suivi');
+  $('#proc').classList.toggle('hidden', t !== 'proc');
   $('#deck').classList.toggle('hidden', t !== 'live');
   [...$('#tabs').children].forEach((b) => b.classList.toggle('on', b.dataset.tab === t));
 }
 window.setTab = setTab;
 $('#tabs').onclick = (e) => { const b = e.target.closest('[data-tab]'); if (b) setTab(b.dataset.tab); };
-setTab(location.hash === '#offres' || location.hash === '#radar' ? 'live' : localStorage.getItem('jr-tab') || 'suivi');
+setTab(location.hash === '#offres' || location.hash === '#radar' ? 'live' : location.hash === '#process' ? 'proc' : localStorage.getItem('jr-tab') || 'suivi');
 
 document.getElementById('dash').addEventListener('click', (e) => {
   const t = e.target;
@@ -238,7 +240,8 @@ document.getElementById('dash').addEventListener('click', (e) => {
 });
 
 // ---------- Détail candidature ----------
-function openApp(id) {
+function openApp(id, focus) {
+  setTimeout(() => focus && document.getElementById(focus) && document.getElementById(focus).focus(), 50);
   const a = S.apps.get(id);
   if (!a) return;
   const others = [...S.apps.values()].filter((x) => x.id !== id).sort((x, y) => x.company.localeCompare(y.company));
@@ -250,6 +253,8 @@ function openApp(id) {
     <label>Poste</label><input id="f-title" value="${esc(a.title)}"/>
     <label>Statut ${a.manualStatus ? '(forcé à la main — <a href="#" id="resetStatus">revenir en auto</a>)' : '(auto)'}</label>
     <select id="f-status">${Object.entries(STATUS_LABEL).map(([k, v]) => `<option value="${k}" ${k === a.status ? 'selected' : ''}>${v}</option>`).join('')}</select>
+    <label>📌 Prochaine étape</label>
+    <div style="display:flex;gap:6px"><input id="f-next" placeholder="Ex. entretien technique, test à rendre, rappeler Sophie…" value="${esc(a.nextStep || '')}"/><input id="f-nextd" type="date" style="max-width:160px" value="${a.nextDate ? new Date(a.nextDate).toISOString().slice(0, 10) : ''}"/></div>
     <label>Notes</label><textarea id="f-notes" placeholder="Contact, salaire, prochaines étapes…">${esc(a.notes || '')}</textarea>
     <div class="drow">
       <button class="btn primary" id="saveApp">Enregistrer</button>
@@ -266,6 +271,9 @@ function openApp(id) {
   const patch = (body) => api(`/api/apps/${id}`, 'PATCH', body).then(upsertApp).then(() => openApp(id));
   $('#saveApp').onclick = () => {
     const body = { company: $('#f-company').value, title: $('#f-title').value, notes: $('#f-notes').value };
+    if ($('#f-next').value !== (a.nextStep || '')) body.nextStep = $('#f-next').value;
+    const nd = $('#f-nextd').value ? new Date($('#f-nextd').value + 'T12:00').getTime() : null;
+    if (nd !== (a.nextDate || null)) body.nextDate = nd;
     if ($('#f-status').value !== a.status) body.status = $('#f-status').value;
     patch(body);
   };
@@ -449,7 +457,7 @@ $('#menu').onclick = (e) => {
   if (act === 'quit') window.quitApp();
   if (act === 'test') api('/api/test-notif', 'POST');
   if (act === 'readall') { S.feed.forEach((f) => (f.read = true)); api('/api/feed/read', 'POST', {}); render(); }
-  if (act === 'resync' && confirm('Tout recalculer depuis tes mails du ' + S.config.since + ' ? (tes modifs manuelles sur les fiches seront perdues, les ajouts manuels sont gardés)')) api('/api/resync', 'POST');
+  if (act === 'resync' && confirm('Tout recalculer depuis tes mails du ' + S.config.since + ' ? (tes notes, prochaines étapes, favoris et corrections sont gardés)')) api('/api/resync', 'POST');
   $('#menu').classList.add('hidden');
 };
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { $('#drawer').classList.add('hidden'); $('#modal').classList.add('hidden'); } });
@@ -457,3 +465,119 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) { S.
 setInterval(render, 60000); // rafraîchir les "il y a X min"
 
 connectSSE();
+
+// ---------- Onglet « Process » : les candidatures qui ont eu une vraie réponse ----------
+const RESP_KINDS = ['message', 'interview', 'offer'];
+const THEIR_KINDS = ['confirmation', 'viewed', 'message', 'interview', 'offer', 'rejection'];
+const inProcess = (a) => ['message', 'interview', 'offer'].includes(a.status) || a.events.some((e) => RESP_KINDS.includes(e.kind));
+function procInfo(a) {
+  const evs = a.events;
+  const has = (k) => evs.find((e) => e.kind === k);
+  const stage = a.status === 'rejected' ? 'closed' : a.status === 'offer' || has('offer') ? 'offer' : a.status === 'interview' || has('interview') ? 'interview' : 'talk';
+  const theirs = [...evs].reverse().find((e) => THEIR_KINDS.includes(e.kind) && e.kind !== 'confirmation');
+  const mineEv = [...evs].reverse().find((e) => e.kind === 'my_reply');
+  const mine = Math.max(mineEv ? mineEv.date : 0, a.repliedAt || 0);
+  let ball = null;
+  if (stage !== 'closed' && theirs) ball = mine < theirs.date ? 'toi' : 'eux';
+  if (ball === 'eux' && a.nextDate && a.nextDate > Date.now() - DAY) ball = 'rdv';
+  const since = ball === 'toi' ? daysSince(theirs.date) : ball === 'eux' ? daysSince(mine) : null;
+  const firstResp = evs.find((e) => RESP_KINDS.includes(e.kind));
+  const steps = [
+    ['Candidature', a.appliedAt],
+    ['Réponse', firstResp && firstResp.date],
+    ['Entretien', (has('interview') || {}).date],
+    ['Proposition', (has('offer') || {}).date]
+  ];
+  return { stage, ball, since, theirs, steps, last: Math.max(a.updatedAt || 0, mine) };
+}
+
+const PROC_LANES = [
+  ['talk', '💬 Échanges', 'Le recruteur t’a écrit'],
+  ['interview', '📅 Entretiens', 'Entretien proposé ou en cours'],
+  ['offer', '🎉 Propositions', 'Une offre sur la table']
+];
+S.procOpen = { closed: false };
+
+function renderProc() {
+  const list = [...S.apps.values()].filter(inProcess).filter((a) => match(a.company, a.title, a.platform, a.notes, a.nextStep)).map((a) => ({ a, p: procInfo(a) }));
+  const all = [...S.apps.values()].filter(inProcess).map((a) => procInfo(a));
+  const toi = all.filter((p) => p.ball === 'toi').length;
+  const pb = $('#procBadge'); pb.textContent = toi; pb.classList.toggle('hidden', !toi);
+  const n = (st) => all.filter((p) => p.stage === st).length;
+  const k = (label, value, sub, cls = '') => `<div class="kpi ${cls}"><div class="kl">${label}</div><div class="kv">${value}</div><div class="ks">${sub}</div></div>`;
+  $('#pkpis').innerHTML =
+    k('À toi de répondre', toi, 'le recruteur attend ton retour', toi ? 'hot' : '') +
+    k('En attente de leur retour', all.filter((p) => p.ball === 'eux').length, 'tu as répondu, la balle est chez eux') +
+    k('Échanges', n('talk'), 'premier contact') + k('Entretiens', n('interview'), 'en cours') + k('Propositions', n('offer'), 'à étudier') + k('Terminés', n('closed'), 'après une réponse');
+
+  if (!all.length) {
+    $('#procBody').innerHTML = `<div class="panel empty" style="padding:40px">Aucune candidature n’a encore reçu de vraie réponse (message, entretien, proposition).<br>Dès qu’un recruteur t’écrit, la candidature arrive ici automatiquement.</div>`;
+    return;
+  }
+  const sorted = (st) => list.filter((x) => x.p.stage === st).sort((x, y) => (y.p.ball === 'toi') - (x.p.ball === 'toi') || y.p.last - x.p.last);
+  const closed = sorted('closed');
+  $('#procBody').innerHTML = `<div class="lanes">${PROC_LANES.map(([st, title, sub]) => {
+    const items = sorted(st);
+    return `<section class="lane ${st}"><h3 class="psh">${title} <span class="pn">${items.length}</span><span class="psub">${sub}</span></h3>
+      ${items.length ? items.map(procCard).join('') : '<div class="lempty">Rien pour l’instant</div>'}</section>`;
+  }).join('')}</div>
+  ${closed.length ? `<section class="psec closed"><h3 class="psh" data-ptoggle="closed">🏁 Terminés <span class="pn">${closed.length}</span><span class="psub">Process arrêtés après une première réponse</span><span class="pcar">${S.procOpen.closed ? '▾ masquer' : '▸ afficher'}</span></h3>
+    ${S.procOpen.closed ? `<div class="pgrid">${closed.map(procCard).join('')}</div>` : ''}</section>` : ''}`;
+}
+
+function procCard({ a, p }) {
+  const ballHtml = p.ball === 'toi'
+    ? `<span class="ball toi">✍️ À toi de répondre${p.since ? ` · depuis ${p.since} j` : ' · aujourd’hui'}</span>`
+    : p.ball === 'rdv' ? `<span class="ball rdv">📅 Rendez-vous prévu · ${new Date(a.nextDate).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' })}</span>`
+    : p.ball === 'eux' ? `<span class="ball eux ${p.since >= 7 ? 'late' : ''}">⏳ En attente de leur retour · ${p.since} j${p.since >= 7 ? ' · relancer ?' : ''}</span>` : '';
+  const reached = p.steps.filter((s) => s[1]).length;
+  const stepper = `<div class="stepper ${p.stage === 'closed' ? 'closed' : ''}">${p.steps.map(([label, d], i) => `<div class="st ${d ? 'ok' : ''} ${i === reached - 1 ? 'cur' : ''}"><i></i><b>${label}</b><span>${d ? fmtD(d) : '—'}</span></div>`).join('')}${p.stage === 'closed' ? `<div class="st ko cur"><i></i><b>Refus</b><span>${fmtD(a.updatedAt)}</span></div>` : ''}</div>`;
+  const evs = [...a.events].reverse().filter((e) => e.kind !== 'application').slice(0, 4);
+  const next = a.nextStep || a.nextDate ? `<div class="pnext">📌 ${esc(a.nextStep || 'Prochaine étape')}${a.nextDate ? ` · <b>${new Date(a.nextDate).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' })}</b>` : ''}</div>` : '';
+  const lastUrl = (p.theirs && p.theirs.url) || (evs.find((e) => e.url) || {}).url;
+  return `<article class="pcard ${p.ball === 'toi' ? 'hot' : ''} ${a._flash ? 'flash' : ''}" data-papp="${a.id}">
+    <header><div><div class="pco">${a.starred ? '<span class="star">★</span> ' : ''}${esc(a.company)}</div><div class="pti">${esc(a.title)}</div></div>
+      <span class="pill ${a.status}">${STATUS_LABEL[a.status] || a.status}</span></header>
+    ${ballHtml ? `<div>${ballHtml}</div>` : ''}
+    ${stepper}
+    ${next}
+    ${a.notes ? `<div class="pnotes">${esc(a.notes)}</div>` : ''}
+    <div class="ptl">${evs.map((e) => `<div class="pe ${e.kind}"><span class="pk">${(KIND_LABEL[e.kind] || e.kind).split(' ')[0]}</span><span class="pd">${fmtD(e.date)}</span><span class="ps">${esc(e.subject || '')}${e.from && e.kind !== 'my_reply' ? ` <span class="mut">· ${esc(e.from)}</span>` : ''}</span>${e.url ? `<a href="${esc(e.url)}" target="_blank" title="Ouvrir dans Gmail">↗</a>` : ''}</div>`).join('')}</div>
+    <footer>
+      ${lastUrl ? `<button data-pa="mail">✉️ Ouvrir le mail</button>` : ''}
+      ${p.ball === 'toi' ? `<button data-pa="replied">↩️ J’ai répondu</button>` : ''}
+      ${p.ball === 'eux' && p.since >= 7 ? `<button data-pa="relance">🔔 J’ai relancé</button>` : ''}
+      <button data-pa="next">📌 Prochaine étape</button>
+      ${p.stage !== 'closed' ? `<button data-pa="prep">🤖 ${p.stage === 'talk' ? 'Préparer ma réponse' : p.stage === 'offer' ? 'Négocier' : 'Préparer l’entretien'}</button>` : ''}
+      <button data-pa="cv">✂️ CV</button>
+      <button data-pa="open">Fiche</button>
+    </footer>
+  </article>`;
+}
+
+document.getElementById('proc').addEventListener('click', (e) => {
+  const t = e.target;
+  if (t.closest('a')) return;
+  const tg = t.closest('[data-ptoggle]');
+  if (tg) { S.procOpen.closed = !S.procOpen.closed; return renderProc(); }
+  const card = t.closest('[data-papp]');
+  if (!card) return;
+  const a = S.apps.get(card.dataset.papp);
+  if (!a) return;
+  const act = (t.closest('[data-pa]') || {}).dataset?.pa || 'open';
+  const patch = (body) => api(`/api/apps/${a.id}`, 'PATCH', body).then((x) => upsertApp(x));
+  const p = procInfo(a);
+  const ctx = `${a.company} (${a.title}). Historique : ${a.events.map((ev) => `${fmtD(ev.date)} ${KIND_LABEL[ev.kind] || ev.kind} « ${ev.subject || ''} » ${ev.snippet ? '— ' + ev.snippet.slice(0, 160) : ''}`).join(' | ')}${a.notes ? '. Mes notes : ' + a.notes : ''}${a.nextStep ? '. Prochaine étape : ' + a.nextStep : ''}`;
+  if (act === 'mail') { const u = (p.theirs && p.theirs.url) || (a.events.slice().reverse().find((x) => x.url) || {}).url; if (u) window.open(u, '_blank'); }
+  if (act === 'replied') patch({ repliedAt: Date.now() });
+  if (act === 'relance') patch({ relancedAt: Date.now(), repliedAt: Date.now() });
+  if (act === 'next') openApp(a.id, 'f-next');
+  if (act === 'open') openApp(a.id);
+  if (act === 'cv') window.openMutator && window.openMutator({ title: a.title, company: a.company, url: a.url || '' });
+  if (act === 'prep' && window.askRadar) {
+    const q = p.stage === 'talk' ? `Aide-moi à répondre au recruteur pour ma candidature chez ${ctx}. Propose-moi une réponse prête à envoyer.`
+      : p.stage === 'offer' ? `J'ai une proposition chez ${ctx}. Aide-moi à l'évaluer et à négocier (salaire, package, conditions).`
+      : `Prépare-moi à l'entretien chez ${ctx}. Questions probables, points de mon CV à mettre en avant, questions à poser, et ce qu'il faut savoir sur l'entreprise.`;
+    window.askRadar(q);
+  }
+});

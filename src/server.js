@@ -135,7 +135,7 @@ const gmail = new GmailWatcher(cfg, store);
 gmail.on('message', handleMessage);
 gmail.on('status', (s) => { gmailStatus = s; console.log('[gmail]', s.status, s.error || '', s.progress ? `${s.progress}/${s.total}` : ''); broadcast('status', s); });
 gmail.on('reauth', () => desktopNotify('🔑 Reconnecte-toi avec Google', 'Job Radar ne peut plus lire tes mails : ouvre les Réglages et clique « Se connecter avec Google ».', URL_BASE + '/#settings'));
-gmail.on('backfill_done', ({ count }) => { console.log(`[gmail] rattrapage terminé (${count} mails analysés)`); broadcast('reload', {}); });
+gmail.on('backfill_done', ({ count }) => { console.log(`[gmail] rattrapage terminé (${count} mails analysés)`); store.restoreEdits(); broadcast('reload', {}); });
 
 // Plateformes interrogées en direct (API officielles + veille web)
 const ft = new FranceTravail(cfg);
@@ -265,6 +265,7 @@ async function applySetup(b) {
 
   // autre boîte mail ou autre date de départ : on recalcule tout
   if (accountChanged || sinceChanged) {
+    if (!accountChanged) store.keepEdits();
     store.db.apps = store.db.apps.filter((a) => a.platform === 'Manuel');
     store.db.feed = []; store.db.offers = []; store.db.seen = {};
     store.db.meta = { ...store.db.meta, backfillDone: false, lastUid: 0, uidValidity: null };
@@ -454,12 +455,14 @@ const server = http.createServer(async (req, res) => {
     }
     if (p === '/api/resync' && req.method === 'POST') {
       // repart de zéro (garde les candidatures ajoutées à la main)
+      store.keepEdits(); // notes, prochaine étape, favoris… sont remis sur les fiches recalculées
       store.db.apps = store.db.apps.filter((a) => a.platform === 'Manuel');
       store.db.feed = []; store.db.offers = []; store.db.seen = {};
       store.db.meta.backfillDone = false;
       store.save();
       broadcast('reload', {});
-      if (gmail.client) gmail.enqueue(() => gmail.backfill(String(gmail.client.mailbox.uidValidity)));
+      if (gmail.client) gmail.enqueue(() => gmail.backfill(String(gmail.client.mailbox.uidValidity))).then(() => { if (gmail.client) gmail.setStatus('en direct', { mailbox: gmail.mailbox }); });
+      else restartGmail().catch((e) => console.error('[gmail]', e.message));
       return json(res, 200, {});
     }
     // fichiers statiques

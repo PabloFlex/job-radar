@@ -27,7 +27,7 @@ const PLATFORM_NAMES = [
 // ---------- Mots-clés ----------
 const RX = {
   rejection: [
-    /ne (pas |pouvons pas |pourrons pas |sommes pas en mesure de )?(lui )?donner (une )?suite (favorable)?/, /pas (pu )?donner (une )?suite/,
+    /ne (pas |pouvons pas |pourrons pas |sommes pas en mesure de )?(lui )?donner (une )?suite (favorable)?/, /pas (pu )?donner (une )?suite/, /ne (donnerons|donnerai|donnera|pourrons|poursuivrons|retiendrons) pas (de )?(suite|votre candidature|ta candidature|le processus)/, /ne (poursuivrons|continuerons) pas/,
     /(n'a|n'avons|n'ont) pas (ete )?retenu/, /pas ete retenue?/, /ne sera pas retenue?/, /ne correspond(ait)? pas (a|aux) (nos|notre|nos attentes|besoins|criteres)/,
     /d'autres (candidats|candidatures|profils) (dont|qui|plus)/, /poursuivre (le processus )?avec d'autres/, /decide de ne pas (poursuivre|donner)/,
     /candidature n'a pas ete/, /pas en mesure de (vous proposer|donner)/, /poste (a ete|est) (pourvu|deja pourvu)/, /reponse (est )?negative/,
@@ -246,7 +246,7 @@ function classify(m) {
   if (m.isSent) {
     if (/^(fwd?|tr|transf)\s*:/i.test(subj)) return { kind: 'ignore' };
     const looksApp = RX.applicationWords.test(all) && (m.hasPdf || /candidature|lettre de motivation|\bcv\b/.test(all));
-    if (m.inReplyTo) return { kind: 'sent_reply' }; // réponse à un recruteur (suivi de fil)
+    if (m.inReplyTo || m.inThread) return { kind: 'sent_reply' }; // réponse à un recruteur (suivi de fil)
     if (!looksApp) return { kind: 'ignore' };
     const to = m.to[0] || {};
     const company = cleanCompany(domainCompany(to.address || '')) || cleanCompany(to.name) || null;
